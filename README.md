@@ -1,4 +1,4 @@
-# ☀️ Solar PV Ramp Detection
+# ☀️SKY-IMAGE FUSION FOR SOLAR PV RAMP PREDICTION USING DEEP LEARNING
 
 **Multimodal deep learning for early warning of severe solar power ramp events, using sky-camera images and PV time series.**
 
