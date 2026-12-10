@@ -138,13 +138,12 @@ not change what those weights saw during training.
 `PyTorch` · `torchvision` · `pandas` / `numpy` · `scikit-learn` ·
 `Hugging Face datasets` · `Hugging Face Hub` · `Gradio` (live preview)
 
-## Next experiment
+## Does the camera help?
 
-Train a power-only model and a camera-plus-power model with the same
-strict input windows and compare them on the same test days. Set each
-warning cutoff on validation data against the same false-alarm target.
-On the test days, report real drops caught, misses, and false warnings
-without retuning. This comparison has not been run yet.
+In a separate CPU comparison on 24 held-out Stanford days, adding the
+sky photo caught 15 more severe cases and gave 49 fewer false warnings.
+The gain is not yet conclusive. See [Camera vs. power only](docs/CAMERA_COMPARISON.md)
+for the test setup, results, and rerun steps.
 
 ## Author
 

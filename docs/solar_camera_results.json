@@ -1,0 +1,417 @@
+{
+  "protocol": {
+    "source": "https://huggingface.co/datasets/solarbench/SKIPPD/tree/0bace3791604e6dbdd46e9f8e3f110e0d41b5aed",
+    "source_files": {
+      "ground/train-00000-of-00005.parquet": "707ad9ea5db2dad9f83ead6cd99700fca9421b3635204dbc45acb8b062fe089e",
+      "ground/train-00001-of-00005.parquet": "361a3b1bc33f0b41e8f390bbf525a608184e257fd4282f6ce0e4b315fa62d5d3",
+      "ground/train-00002-of-00005.parquet": "9f580d117f701bd3d4c51215ccb0b4fe947d9318151eaf87fd3363493c18dd1c"
+    },
+    "repo": "https://github.com/srinath9121/SOLAR-POWER-RAMP-FORECASTING/tree/1234dd31704d9950b61e828e990c9f9113683986",
+    "raw_row_limit": 180000,
+    "cohort": "chronological pilot within the source ground/train partition",
+    "day_timezone": "America/Los_Angeles",
+    "split_bounds_raw_rows": [
+      [
+        0,
+        143725
+      ],
+      [
+        143725,
+        161367
+      ],
+      [
+        161367,
+        179523
+      ]
+    ],
+    "seed": 42,
+    "validation_false_alarm_budget": 0.05,
+    "severe_cutoff_fraction": 0.15,
+    "horizon_minutes": 10,
+    "history_minutes": 10,
+    "sky_features": "4x4 average RGB, no augmentation or learned feature extractor",
+    "model": "HistGradientBoostingClassifier",
+    "model_parameters": {
+      "learning_rate": 0.1,
+      "max_iter": 120,
+      "max_leaf_nodes": 15,
+      "min_samples_leaf": 60,
+      "l2_regularization": 2,
+      "early_stopping": false,
+      "class_weight": "balanced",
+      "random_state": 42
+    },
+    "bootstrap_resamples": 5000,
+    "package_versions": {
+      "python": "3.12.16",
+      "sklearn": "1.8.0",
+      "numpy": "2.5.4",
+      "pandas": "3.1.2",
+      "pyarrow": "26.0.1",
+      "pillow": "13.0.0"
+    },
+    "train": {
+      "first_raw_at": "2017-03-09T14:47:00+00:00",
+      "last_raw_at": "2018-05-30T02:59:20+00:00",
+      "raw_rows": 143725,
+      "accepted": 122808,
+      "rejected": 20917,
+      "invalid_current_pv_or_missing_image": 0,
+      "invalid_or_missing_history": 10864,
+      "invalid_or_missing_target": 10450,
+      "first_local_day": "2017-03-09",
+      "last_local_day": "2018-05-29",
+      "observed_days": 214,
+      "severe": 18895,
+      "non_severe": 103913,
+      "first_row": 0,
+      "stop_row_exclusive": 143725
+    },
+    "validation": {
+      "first_raw_at": "2018-05-30T14:03:00+00:00",
+      "last_raw_at": "2018-06-25T02:59:40+00:00",
+      "raw_rows": 17642,
+      "accepted": 13288,
+      "rejected": 4354,
+      "invalid_current_pv_or_missing_image": 0,
+      "invalid_or_missing_history": 2186,
+      "invalid_or_missing_target": 2182,
+      "first_local_day": "2018-05-30",
+      "last_local_day": "2018-06-24",
+      "observed_days": 23,
+      "severe": 987,
+      "non_severe": 12301,
+      "first_row": 143725,
+      "stop_row_exclusive": 161367
+    },
+    "validation_metrics": {
+      "power_only": {
+        "caught": 621,
+        "missed": 366,
+        "false_warnings": 615,
+        "true_negatives": 11686,
+        "recall": 0.6291793313069909,
+        "precision": 0.5024271844660194,
+        "false_warning_rate": 0.04999593528981384,
+        "average_precision": 0.6026983986018483,
+        "roc_auc": 0.9355721196957076,
+        "threshold": 0.723512410026997
+      },
+      "power_plus_sky": {
+        "caught": 671,
+        "missed": 316,
+        "false_warnings": 614,
+        "true_negatives": 11687,
+        "recall": 0.6798378926038501,
+        "precision": 0.5221789883268483,
+        "false_warning_rate": 0.04991464108609056,
+        "average_precision": 0.6995844752354845,
+        "roc_auc": 0.9548250498493257,
+        "threshold": 0.6583475012771477
+      }
+    }
+  },
+  "test": {
+    "first_raw_at": "2018-06-25T14:23:00+00:00",
+    "last_raw_at": "2018-07-19T02:59:40+00:00",
+    "raw_rows": 18156,
+    "accepted": 13750,
+    "rejected": 4406,
+    "invalid_current_pv_or_missing_image": 0,
+    "invalid_or_missing_history": 2209,
+    "invalid_or_missing_target": 2207,
+    "first_local_day": "2018-06-25",
+    "last_local_day": "2018-07-18",
+    "observed_days": 24,
+    "severe": 802,
+    "non_severe": 12948,
+    "first_row": 161367,
+    "stop_row_exclusive": 179523
+  },
+  "models": {
+    "power_only": {
+      "validation": {
+        "caught": 621,
+        "missed": 366,
+        "false_warnings": 615,
+        "true_negatives": 11686,
+        "recall": 0.6291793313069909,
+        "precision": 0.5024271844660194,
+        "false_warning_rate": 0.04999593528981384,
+        "average_precision": 0.6026983986018483,
+        "roc_auc": 0.9355721196957076,
+        "threshold": 0.723512410026997
+      },
+      "test": {
+        "caught": 416,
+        "missed": 386,
+        "false_warnings": 508,
+        "true_negatives": 12440,
+        "recall": 0.5187032418952618,
+        "precision": 0.45021645021645024,
+        "false_warning_rate": 0.039233858510966946,
+        "average_precision": 0.44737320722568097,
+        "roc_auc": 0.8729483924572259,
+        "threshold": 0.723512410026997
+      }
+    },
+    "power_plus_sky": {
+      "validation": {
+        "caught": 671,
+        "missed": 316,
+        "false_warnings": 614,
+        "true_negatives": 11687,
+        "recall": 0.6798378926038501,
+        "precision": 0.5221789883268483,
+        "false_warning_rate": 0.04991464108609056,
+        "average_precision": 0.6995844752354845,
+        "roc_auc": 0.9548250498493257,
+        "threshold": 0.6583475012771477
+      },
+      "test": {
+        "caught": 431,
+        "missed": 371,
+        "false_warnings": 459,
+        "true_negatives": 12489,
+        "recall": 0.5374064837905237,
+        "precision": 0.4842696629213483,
+        "false_warning_rate": 0.03544949026876738,
+        "average_precision": 0.5846727563620046,
+        "roc_auc": 0.8794724745904778,
+        "threshold": 0.6583475012771477
+      }
+    }
+  },
+  "paired": {
+    "paired_recall_delta_ci95": [
+      -0.017174759713934316,
+      0.05476646162458253
+    ],
+    "paired_false_rate_delta_ci95": [
+      -0.015627420716785887,
+      0.011101341707527738
+    ],
+    "power_only_caught": 32,
+    "sky_only_caught": 47,
+    "both_caught": 384,
+    "neither_caught": 339,
+    "per_day": [
+      {
+        "day": "2018-06-25",
+        "cases": 581,
+        "severe": 22,
+        "power_caught": 18,
+        "plus_sky_caught": 18,
+        "power_false": 17,
+        "plus_sky_false": 7
+      },
+      {
+        "day": "2018-06-26",
+        "cases": 551,
+        "severe": 14,
+        "power_caught": 14,
+        "plus_sky_caught": 14,
+        "power_false": 12,
+        "plus_sky_false": 12
+      },
+      {
+        "day": "2018-06-27",
+        "cases": 579,
+        "severe": 34,
+        "power_caught": 24,
+        "plus_sky_caught": 23,
+        "power_false": 11,
+        "plus_sky_false": 0
+      },
+      {
+        "day": "2018-06-28",
+        "cases": 583,
+        "severe": 19,
+        "power_caught": 19,
+        "plus_sky_caught": 19,
+        "power_false": 0,
+        "plus_sky_false": 0
+      },
+      {
+        "day": "2018-06-29",
+        "cases": 589,
+        "severe": 21,
+        "power_caught": 21,
+        "plus_sky_caught": 21,
+        "power_false": 7,
+        "plus_sky_false": 6
+      },
+      {
+        "day": "2018-06-30",
+        "cases": 564,
+        "severe": 23,
+        "power_caught": 23,
+        "plus_sky_caught": 23,
+        "power_false": 19,
+        "plus_sky_false": 16
+      },
+      {
+        "day": "2018-07-01",
+        "cases": 600,
+        "severe": 26,
+        "power_caught": 17,
+        "plus_sky_caught": 18,
+        "power_false": 22,
+        "plus_sky_false": 17
+      },
+      {
+        "day": "2018-07-02",
+        "cases": 631,
+        "severe": 23,
+        "power_caught": 7,
+        "plus_sky_caught": 9,
+        "power_false": 44,
+        "plus_sky_false": 110
+      },
+      {
+        "day": "2018-07-03",
+        "cases": 587,
+        "severe": 37,
+        "power_caught": 13,
+        "plus_sky_caught": 14,
+        "power_false": 48,
+        "plus_sky_false": 37
+      },
+      {
+        "day": "2018-07-04",
+        "cases": 567,
+        "severe": 12,
+        "power_caught": 6,
+        "plus_sky_caught": 6,
+        "power_false": 7,
+        "plus_sky_false": 0
+      },
+      {
+        "day": "2018-07-05",
+        "cases": 609,
+        "severe": 42,
+        "power_caught": 15,
+        "plus_sky_caught": 18,
+        "power_false": 38,
+        "plus_sky_false": 11
+      },
+      {
+        "day": "2018-07-06",
+        "cases": 508,
+        "severe": 77,
+        "power_caught": 34,
+        "plus_sky_caught": 28,
+        "power_false": 60,
+        "plus_sky_false": 54
+      },
+      {
+        "day": "2018-07-07",
+        "cases": 500,
+        "severe": 66,
+        "power_caught": 12,
+        "plus_sky_caught": 16,
+        "power_false": 17,
+        "plus_sky_false": 8
+      },
+      {
+        "day": "2018-07-08",
+        "cases": 623,
+        "severe": 16,
+        "power_caught": 16,
+        "plus_sky_caught": 16,
+        "power_false": 11,
+        "plus_sky_false": 7
+      },
+      {
+        "day": "2018-07-09",
+        "cases": 591,
+        "severe": 6,
+        "power_caught": 6,
+        "plus_sky_caught": 6,
+        "power_false": 3,
+        "plus_sky_false": 1
+      },
+      {
+        "day": "2018-07-10",
+        "cases": 581,
+        "severe": 17,
+        "power_caught": 17,
+        "plus_sky_caught": 17,
+        "power_false": 0,
+        "plus_sky_false": 0
+      },
+      {
+        "day": "2018-07-11",
+        "cases": 600,
+        "severe": 20,
+        "power_caught": 19,
+        "plus_sky_caught": 19,
+        "power_false": 17,
+        "plus_sky_false": 10
+      },
+      {
+        "day": "2018-07-12",
+        "cases": 545,
+        "severe": 97,
+        "power_caught": 16,
+        "plus_sky_caught": 24,
+        "power_false": 31,
+        "plus_sky_false": 64
+      },
+      {
+        "day": "2018-07-13",
+        "cases": 505,
+        "severe": 56,
+        "power_caught": 19,
+        "plus_sky_caught": 29,
+        "power_false": 33,
+        "plus_sky_false": 32
+      },
+      {
+        "day": "2018-07-14",
+        "cases": 596,
+        "severe": 51,
+        "power_caught": 22,
+        "plus_sky_caught": 19,
+        "power_false": 41,
+        "plus_sky_false": 16
+      },
+      {
+        "day": "2018-07-15",
+        "cases": 561,
+        "severe": 33,
+        "power_caught": 24,
+        "plus_sky_caught": 20,
+        "power_false": 20,
+        "plus_sky_false": 7
+      },
+      {
+        "day": "2018-07-16",
+        "cases": 565,
+        "severe": 21,
+        "power_caught": 18,
+        "plus_sky_caught": 18,
+        "power_false": 15,
+        "plus_sky_false": 10
+      },
+      {
+        "day": "2018-07-17",
+        "cases": 543,
+        "severe": 24,
+        "power_caught": 18,
+        "plus_sky_caught": 18,
+        "power_false": 9,
+        "plus_sky_false": 22
+      },
+      {
+        "day": "2018-07-18",
+        "cases": 591,
+        "severe": 45,
+        "power_caught": 18,
+        "plus_sky_caught": 18,
+        "power_false": 26,
+        "plus_sky_false": 12
+      }
+    ]
+  }
+}
