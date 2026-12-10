@@ -1,34 +1,33 @@
-# Results
+# Results and what has been verified
 
-Held-out test split: chronological, last 10% of the first 180,000 rows of
-SKIPPD (never seen during training or validation), so numbers below reflect
-genuine forward-in-time generalization rather than random-split leakage.
+## One reproduced inference
 
-## Headline comparison — V1 (baseline) vs V2 (safety-first)
+[Case 181010](REPLAY.md) was run on a CPU with the public, hash-pinned V2
+checkpoint and ten actual prior readings. The model flagged Severe
+(score 0.618). Measured power went from 5.09 to 4.25 kW, a 16.57% drop.
+The regression head forecast 4.67 kW, underestimating the drop.
+[Recorded output](replay-result.json).
 
-| Metric                         | V1 (baseline) | V2 (safety-first) | Δ        |
-|---------------------------------|:---:|:---:|:---:|
-| Severe-ramp Recall              | 47.7% | **80.5%** | +32.8 pts |
-| Regression R² (PV forecast)     | —     | **0.950** | — |
+## Historical metrics (not recomputed in this replay)
 
-*Severe-ramp Recall* is the metric that matters operationally: it's the
-fraction of genuinely severe PV drops (≥15% in 10 minutes) the model
-actually catches. Missing one means a grid operator gets no warning before
-a large, fast loss of solar generation.
+| Metric | V1 | V2 |
+|---|---:|---:|
+| Severe recall | 47.7% | 80.5% |
+| Severe precision | 60.1% | 25.1% |
 
-## Why V2 beats V1
+V1 figures are the [notebook's historical reference](../notebooks/solar_ramp_full_pipeline_colab.py#L7567-L7572).
+V2 figures above are stored in the downloaded checkpoint, and the
+[notebook documents their computation and warning rule](../notebooks/solar_ramp_full_pipeline_colab.py#L4723-L4777).
+Recall measures how many real severe drops were caught. Precision
+measures how often a severe warning was correct. The V2 result uses
+a 0.30 severe-score override, so the difference cannot be attributed
+to model changes alone.
 
-| Change | Effect |
-|---|---|
-| ImageNet-pretrained ResNet-18 backbone (vs. random init) | Better low-level cloud/texture features from the very first epoch |
-| Class-balanced loss + extra 1.5x weight on the Severe class | Directly counteracts the natural class imbalance (Severe events are rare) |
-| Physics-boundary penalty on the regression head | Discourages predicting normalized PV output outside the physically valid `[0, 1]` range |
-| ReduceLROnPlateau scheduler | Smoother convergence, fewer wasted late epochs |
-
-See [`src/models/architectures.py`](../src/models/architectures.py) for the
-exact `V1Model` / `V2Model` / `V2Loss` implementations, and
-[`notebooks/solar_ramp_full_pipeline_colab.py`](../notebooks/solar_ramp_full_pipeline_colab.py)
-for the full experimental trail these numbers came from.
+The original pipeline forms future labels before it splits chronologically.
+A chronological split by input timestamp alone does not guarantee that
+labels do not cross the split boundaries. Full-dataset evaluation now
+reports any such crossings. The original benchmark and checkpoint are
+kept as historical evidence, not as proof of an untouched test score.
 
 ## Post-hoc precision adjustment (operational filter)
 
@@ -51,9 +50,9 @@ the full threshold sweep and plots.
 ## Model card
 
 - **Architecture:** ResNet-18 (image) + 1-layer LSTM (10-step PV history) → late-fusion trunk → regression + 3-way classification heads
-- **Input:** 64x64 RGB fisheye sky image + last 10 PV readings (10-min cadence)
+- **Input:** 64x64 RGB fisheye sky image + ten preceding PV readings
 - **Output:** PV output at t+10 min (regression) and ramp class — No-Ramp / Moderate / Severe (classification)
-- **Dataset:** [SKIPPD](https://huggingface.co/datasets/srikanthswamym/skippd) (Stanford), first 180,000 chronological rows
-- **Split:** 80/10/10, chronological (no shuffling / no leakage across time)
-- **Weights:** [`srinath44/solar-ramp-detector`](https://huggingface.co/srinath44/solar-ramp-detector) on the HuggingFace Hub
+- **Dataset:** [SKIPPD](https://huggingface.co/datasets/solarbench/SKIPPD) (Stanford), first 180,000 chronological rows
+- **Split:** historical 80/10/10 chronological split; boundary crossing audit required
+- **Weights:** [published V2 checkpoint](https://huggingface.co/spaces/srinath44/solar-ramp-unseen1/tree/a25c7d6e1f58ac34be88e7e0ecf031f1d12deff7) on the HuggingFace Hub
 - **Live demo:** [huggingface.co/spaces/srinath44/solar-ramp-unseen1](https://huggingface.co/spaces/srinath44/solar-ramp-unseen1)

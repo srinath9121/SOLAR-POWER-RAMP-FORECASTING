@@ -1,0 +1,27 @@
+{
+  "version": "v2",
+  "checkpoint_sha256": "550e23a6e1f8c9bed637fa365840c5881fd4368c7a5b075e503fdcb4d6aee051",
+  "decision": "severe_score_override",
+  "severe_threshold": 0.3,
+  "pv_scaling_source": "checkpoint",
+  "case_id": "skippd-181010",
+  "source": {
+    "dataset": "solarbench/SKIPPD",
+    "revision": "0bace3791604e6dbdd46e9f8e3f110e0d41b5aed",
+    "config": "default",
+    "split": "train",
+    "forecast_row": 181010,
+    "target_row": 181020,
+    "license": "CC BY 4.0"
+  },
+  "forecast_at": "2018-07-20T19:40:10-07:00",
+  "observed_at": "2018-07-20T19:50:10-07:00",
+  "current_kw": 5.089590072631836,
+  "forecast_kw": 4.672541,
+  "observed_kw": 4.246140480041504,
+  "observed_drop_percent": 16.57205,
+  "predicted_class": "Severe",
+  "observed_class": "Severe",
+  "severe_score": 0.617975,
+  "outcome": "Severe drop caught"
+}

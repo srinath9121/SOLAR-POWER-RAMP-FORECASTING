@@ -2,8 +2,10 @@
 
 ## Task formulation
 
-Given a fisheye sky image at time `t` and the sequence of PV readings at
-`t-90min, ..., t` (10 steps at 10-min cadence), predict:
+Given a fisheye sky image at time `t` plus the **ten preceding PV rows**
+(excluding the reading at `t`), predict the result at `t+10 minutes`.
+The bundled case uses one-minute rows. The original window builder takes
+rows, not elapsed time, so a gap in the full dataset can widen the lookback:
 
 1. **Regression:** normalized PV output at `t + 10min`
 2. **Classification:** ramp severity class over that horizon —
@@ -70,9 +72,11 @@ loss = MSELoss(reg_out, target)
   additionally multiplied by 1.5x — since under-predicting Severe events
   is the costliest failure mode operationally.
 - `physics_penalty = relu(-reg_out).mean() + relu(reg_out - 1).mean()`
-  — a soft constraint pushing the regression head to respect the
-  physically valid normalized range `[0, 1]` (PV output can't be negative,
-  and normalized output can't exceed the observed maximum). `λ = 0.05`.
+  with `λ = 0.05` in the historical model. **Known limitation:** the
+  target is standardized, so 0 and 1 correspond to the training mean and
+  one standard deviation above it, not to zero and nameplate kW. A future
+  retraining run should apply bounds in kW or transform both physical
+  bounds into standardized units. The published checkpoint is unchanged.
 
 ## Training procedure
 
@@ -90,14 +94,12 @@ loss = MSELoss(reg_out, target)
   series and shuffling would let the model "see the future" during
   training.
 
-## Why not just use recall-boosting via a lower decision threshold?
+## Warning rule
 
-A cheaper way to raise Severe recall is to simply lower the softmax
-threshold for predicting "Severe." This project deliberately avoids that
-shortcut for the headline V1→V2 comparison — the recall gain in V2 comes
-from better representations and a better-shaped loss, not from moving the
-decision boundary. Threshold tuning is explored separately, as an
-explicit **post-hoc operational filter** (see "Post-hoc precision
-adjustment" in [RESULTS.md](RESULTS.md)), because in a real deployment an
-operator would likely combine both: a well-trained model *and* a
-site-specific operating threshold.
+The published V2 checkpoint chooses Severe when its class score exceeds
+0.30, otherwise it chooses the top-scoring class. This is a different
+decision rule from pure argmax and can affect recall and precision.
+Run the same case with `--argmax` to see that policy separately. Do not
+attribute the entire V1–V2 difference to the architecture or training loss.
+For a new benchmark, choose thresholds on validation data and keep a
+separate chronological evaluation period.
