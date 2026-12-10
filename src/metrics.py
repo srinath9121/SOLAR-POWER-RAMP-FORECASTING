@@ -34,4 +34,4 @@ def severe_recall(cm) -> float:
 
 
 def full_report(y_true, y_pred) -> str:
-    return classification_report(y_true, y_pred, target_names=CLASS_NAMES)
+    return classification_report(y_true, y_pred, labels=[0, 1, 2], target_names=CLASS_NAMES, zero_division=0)

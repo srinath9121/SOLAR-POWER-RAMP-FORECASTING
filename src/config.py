@@ -20,12 +20,16 @@ V1_CHECKPOINT = os.path.join(CHECKPOINT_DIR, "V1_best.pth")
 V2_CHECKPOINT = os.path.join(CHECKPOINT_DIR, "V2_best.pth")
 
 # HuggingFace Hub repo hosting the trained weights
-HF_MODEL_REPO = "srinath44/solar-ramp-detector"
+HF_CHECKPOINT_REPO = "srinath44/solar-ramp-unseen1"
+HF_CHECKPOINT_REVISION = "a25c7d6e1f58ac34be88e7e0ecf031f1d12deff7"
+HF_CHECKPOINT_FILENAME = "V2_checkpoint.pt"
+HF_CHECKPOINT_SHA256 = "550e23a6e1f8c9bed637fa365840c5881fd4368c7a5b075e503fdcb4d6aee051"
+PUBLISHED_V2_CHECKPOINT = os.path.join(CHECKPOINT_DIR, HF_CHECKPOINT_FILENAME)
 
 # ------------------------------------------------------------------
 # Data / windowing
 # ------------------------------------------------------------------
-WINDOW = 10            # number of past 10-min PV readings fed to the LSTM
+WINDOW = 10            # number of preceding PV rows fed to the LSTM
 HORIZON_MINUTES = 10    # forecast horizon (t + 10 minutes)
 IMAGE_SIZE = (64, 64)   # fisheye sky-image resolution fed to the CNN
 DATASET_LIMIT = 180_000  # first N chronological rows used (train/val/test)
