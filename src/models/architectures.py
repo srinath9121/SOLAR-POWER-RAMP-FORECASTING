@@ -11,8 +11,8 @@ via late concatenation into a shared trunk, followed by two heads:
 
 V1 is the baseline. V2 adds ImageNet-pretrained CNN weights, class-weighted
 loss (with an extra boost on the Severe class) and a physics-boundary
-penalty that discourages the regression head from predicting PV values
-outside the physically valid [0, 1] normalized range.
+penalty on standardized PV outside [0, 1]. This historical penalty does
+not enforce physical kW bounds; see docs/ARCHITECTURE.md.
 """
 
 import torch
@@ -48,14 +48,13 @@ class V1Model(nn.Module):
 class V2Model(nn.Module):
     """Safety-first CNN+LSTM model — ImageNet-pretrained ResNet-18 backbone.
 
-    Same fusion trunk as V1; the accuracy gain over V1 comes from
-    pretrained visual features combined with the class-weighted,
-    physics-constrained loss (`V2Loss`) used during training.
+    Same fusion trunk as V1, with different training settings and a
+    separate Severe decision policy in the historical benchmark.
     """
 
-    def __init__(self):
+    def __init__(self, *, pretrained: bool = True):
         super().__init__()
-        self.cnn = models.resnet18(weights="DEFAULT")
+        self.cnn = models.resnet18(weights="DEFAULT" if pretrained else None)
         self.cnn.fc = nn.Identity()
 
         self.lstm = nn.LSTM(input_size=1, hidden_size=64, num_layers=1, batch_first=True)
@@ -77,8 +76,8 @@ class V2Model(nn.Module):
 
 class V2Loss(nn.Module):
     """Multi-task loss for V2: MSE (regression) + weighted CE (classification)
-    + a physics-boundary penalty that discourages normalized PV predictions
-    outside the valid [0, 1] range.
+    + a historical penalty on standardized PV outside [0, 1].
+    This does not correspond to the physical 0-to-capacity kW range.
     """
 
     def __init__(self, class_weights: torch.Tensor, lambda_physics: float = 0.05, device: str = "cpu"):
