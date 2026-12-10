@@ -1,6 +1,6 @@
-# ☀️SKY-IMAGE FUSION FOR SOLAR PV RAMP PREDICTION USING DEEP LEARNING
+# Solar PV Ramp Forecasting
 
-**Multimodal deep learning for early warning of severe solar power ramp events, using sky-camera images and PV time series.**
+**Predict solar output and warn of a sharp drop 10 minutes ahead, using one sky photo and recent power readings.**
 
 [![Live Demo](https://img.shields.io/badge/🤗%20HuggingFace-Live%20Demo-yellow)](https://huggingface.co/spaces/srinath44/solar-ramp-unseen1)
 [![Model](https://img.shields.io/badge/🤗%20HuggingFace-Model%20Weights-blue)](https://huggingface.co/spaces/srinath44/solar-ramp-unseen1/tree/a25c7d6e1f58ac34be88e7e0ecf031f1d12deff7)
@@ -8,30 +8,19 @@
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.x-EE4C2C)](https://pytorch.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-**[See a real case](docs/REPLAY.md) · [Check the results](docs/RESULTS.md) · [Run it on a CPU](#quickstart)**
+**[See a real case](docs/REPLAY.md) · [Check the results](docs/RESULTS.md) · [Run it on a CPU](#quickstart) · [See how it works](#how-it-works)**
 
-The question: does adding a sky camera improve a 10-minute solar warning
-enough to justify the extra sensor? The featured case is a recorded
-Stanford observation: **5.09 → 4.25 kW** in ten minutes. V2 flagged Severe
-and forecast **4.67 kW**. This is one inspectable replay, not a fresh
-estimate of performance.
-
----
+In one recorded Stanford case, power dropped from **5.09 to 4.25 kW** in
+10 minutes. The V2 model warned of a severe drop and forecast **4.67 kW**.
+That warning was right, but the power forecast underestimated the drop.
+This is one reproducible example, not a benchmark rerun.
 
 ## The problem
 
-Solar PV output can collapse by 15%+ in under 10 minutes when clouds move
-over a solar farm — a **ramp event**. Grid operators need advance warning
-to dispatch backup generation; missing a severe ramp risks frequency
-instability on the grid. Forecasting these events from a single sky camera
-and a short PV history is hard: the signal is rare (severe ramps are a
-small minority of timesteps), visually subtle, and has real physical
-constraints (PV output can never be negative or exceed rated capacity).
-
-This project builds a model that uses a fisheye sky image and the ten
-preceding PV readings, and predicts **both** the PV output 10 minutes
-ahead **and** the severity of any incoming ramp — No-Ramp / Moderate /
-Severe — so a Severe prediction can trigger an operator advisory.
+Passing clouds can make solar power drop quickly. A camera sees the sky;
+a power meter shows what the panels are doing. This project combines both
+to forecast power 10 minutes ahead and warn about sharp drops. Whether the
+camera improves warnings over power readings alone is still an open question.
 
 ## Results
 
@@ -40,88 +29,80 @@ Severe — so a Severe prediction can trigger an operator advisory.
 | Severe recall (share of real severe drops caught) | 47.7% | 80.5% |
 | Severe precision (share of severe warnings that were correct) | 60.1% | 25.1% |
 
-V2 caught more severe drops but raised more false warnings. Its saved
-warning rule can override the top class at a Severe score above 0.30.
-The V2 values are stored in the published checkpoint; the full historical
-benchmark has not been rerun here. See the [evaluation notes](docs/RESULTS.md)
-for what still needs verification.
+V2 caught more severe drops but raised more false warnings. Training and
+warning rules both changed between versions, so this comparison does not
+isolate what the camera adds. The V2 values are stored in the published
+checkpoint. See the [evaluation notes](docs/RESULTS.md) for what still
+needs verification.
 
 ## Live preview
 
 The [hosted Space](https://huggingface.co/spaces/srinath44/solar-ramp-unseen1)
 illustrates the interface. It substitutes copies of the current PV value
-for measured history, so **use the [GitHub replay](docs/REPLAY.md) to
-evaluate a recorded input**, not the live preview. Neither is an
-operational grid warning system.
+for measured history, so use the [GitHub replay](docs/REPLAY.md) to run a
+recorded input. Neither is an operational grid warning system.
 
 ## How it works
 
+At forecast time the model gets **one sky photo** and **the ten power
+readings before that photo**. The reading from ten minutes later is kept
+out of the model input; it is used to check the forecast afterward.
+
+```text
+64 × 64 sky photo → ResNet-18 → 512 image features ┐
+                                                   ├→ Join → 256 shared features
+10 power readings → LSTM     →  64 trend features ┘             │
+                                                                 ├→ Power in 10 min (kW)
+                                                                 └→ Ramp class
 ```
-                    ┌─────────────────────┐
-   Fisheye sky      │   ResNet-18 CNN      │
-   image (64x64) ──▶│   (encoder)          │──┐
-                    └─────────────────────┘  │
-                                              ├──▶  Fusion (Linear+ReLU) ──┬──▶ Regression head  → PV(t+10)
-                    ┌─────────────────────┐  │                            │
-   Last 10 PV       │   1-layer LSTM       │  │                            └──▶ Classification head → {No-Ramp, Moderate, Severe}
-   readings     ────▶│  (64 hidden units)  │──┘
-                    └─────────────────────┘
-```
 
-- **Vision branch:** ResNet-18 over the fisheye sky image captures cloud
-  cover, position and texture — the visual precursor to a ramp.
-- **Temporal branch:** a single-layer LSTM over the last 10 PV readings
-  captures the recent generation trend.
-- **Fusion:** the two feature vectors are concatenated and passed through
-  a shared trunk feeding two heads — one regression (continuous PV
-  forecast), one classification (ramp severity).
+1. **Photo path:** ResNet-18 converts the fisheye image into 512 numbers
+   that summarize visual patterns, such as cloud shapes and textures.
+2. **Power path:** The LSTM reads the ten values in time order and
+   summarizes recent generation in 64 numbers.
+3. **Combine and predict:** The model joins all 576 numbers, then uses a
+   linear layer with ReLU to produce 256 shared features. Two separate
+   outputs use those features: one estimates power (converted back to kW),
+   and the other scores No-Ramp, Moderate, and Severe. The ramp class is
+   not calculated from the model's power estimate.
 
-Two versions were trained and compared:
+The **observed** ramp class is based on the measured power drop from the
+forecast time to 10 minutes later:
 
-| | V1 — Baseline | V2 — Safety-first |
-|---|---|---|
-| CNN weights | Random init | ImageNet-pretrained |
-| Loss | Plain CE + MSE | Class-weighted CE (1.5x on Severe) + MSE + physics-boundary penalty |
-| LR schedule | Fixed | ReduceLROnPlateau |
-| Goal | Establish a baseline | Prioritize Severe recall; precision fell in the historical run |
+| Observed power drop | Ramp class |
+|---|---|
+| Less than 5%, including no drop or an increase | No-Ramp |
+| At least 5% but below 15% | Moderate |
+| 15% or more | Severe |
 
-Full architecture details, hyperparameters and the training recipe:
-**[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+V1 and V2 use the same network design. V1 starts with random image
+weights; V2 starts with ImageNet weights and gives severe examples extra
+weight during training. When using the published V2 checkpoint, a Severe
+score above 0.30 triggers a Severe prediction; otherwise the highest
+score wins. **15% is a measured drop cutoff. 0.30 is a model-score cutoff,
+not a calibrated probability.** The historical V2 training penalty did
+not enforce physical bounds in kW.
+
+[Model code](src/models/architectures.py) ·
+[Training details and limitations](docs/ARCHITECTURE.md)
 
 ## Dataset
 
 [SKIPP’D](https://huggingface.co/datasets/solarbench/SKIPPD) pairs Stanford
-sky images with PV measurements. The benchmark data contains one-minute
-readings; ten minutes is the **forecast horizon**, not the sampling rate.
-The historical notebook used the first 180,000 labeled rows with an
-80/10/10 time split. The current code reports labels that crossed split
-boundaries; it does not retroactively change the historical run.
+sky images with PV measurements. The readings have a one-minute cadence;
+ten minutes is the forecast horizon. The historical notebook used the first
+180,000 labeled rows with an 80/10/10 time split. The legacy evaluation
+counts labels that cross split boundaries. It takes ten preceding rows,
+which can span more than ten minutes if readings are missing. The bundled
+replay checks all ten one-minute timestamps.
 
 ## Repository structure
 
-```
-.
-├── src/
-│   ├── config.py              # all hyperparameters & paths in one place
-│   ├── data/
-│   │   └── dataset.py         # SKIPPD loading, ramp labeling, SolarDataset
-│   ├── models/
-│   │   └── architectures.py   # V1Model, V2Model, V2Loss
-│   ├── train.py                # python -m src.train --version v2
-│   ├── evaluate.py             # python -m src.evaluate --version v2
-│   └── metrics.py              # confusion matrix / recall / report helpers
-├── scripts/
-│   └── download_weights.py     # pull trained V2 weights from the HF Hub
-├── notebooks/
-│   └── solar_ramp_full_pipeline_colab.py   # original research script (kept for audit trail)
-├── docs/
-│   ├── ARCHITECTURE.md
-│   └── RESULTS.md
-├── assets/
-│   └── demo_screenshot.png
-├── requirements.txt
-└── LICENSE
-```
+- [Model architecture](src/models/architectures.py): both input paths and outputs.
+- [Data preparation](src/data/dataset.py): time windows and ramp labels.
+- [Training](src/train.py) and [evaluation](src/evaluate.py): train a model or run the saved checkpoint.
+- [Recorded case](cases/skippd-181010.json) and [expected output](docs/replay-result.json): replay inputs and the checked-in result.
+- [Tests](tests) and [research notebook](notebooks/solar_ramp_full_pipeline_colab.py): repeatable checks and the original experiments.
 
 ## Quickstart
 
@@ -133,34 +114,38 @@ python scripts/download_weights.py
 python -m src.evaluate --device cpu --checkpoint checkpoints/V2_checkpoint.pt --case cases/skippd-181010.json
 ```
 
-The download is about 45 MB. It is pinned and hash-verified. The replay
-needs **no full dataset or GPU** and prints the observed outcome separately
-from the model's prediction. See [the replay guide](docs/REPLAY.md) for the
-stored output and test command.
+The download is about 45 MB and is pinned and hash-verified. The replay
+needs **no full dataset or GPU**. It prints measured values separately from
+the forecast. See [the replay guide](docs/REPLAY.md) for the stored output.
+To run the repeatable checks:
 
-To inspect an evaluation over a local SKIPPD dataset saved with
-`datasets.save_to_disk()`, use `--data-path /path/to/My_SKIPPD_Data`
-instead of `--case`. This runs the legacy chronological split and prints
-its boundary audit; do not use it as proof of leakage-free evaluation.
+```bash
+python -m unittest discover -s tests -v
+```
+
+To evaluate a local SKIPPD dataset saved with `datasets.save_to_disk()`,
+use `--data-path /path/to/My_SKIPPD_Data` instead of `--case`. This runs
+the legacy chronological split and prints its boundary audit. It does not
+remove labels that cross the boundaries.
 
 ## Tech stack
 
-`PyTorch` · `torchvision` (ResNet-18) · `pandas` / `numpy` · `scikit-learn`
-(class weighting, metrics) · `HuggingFace datasets` (SKIPPD loading) ·
-`HuggingFace Hub` (weights hosting) · `Gradio` (live demo Space)
+`PyTorch` · `torchvision` · `pandas` / `numpy` · `scikit-learn` ·
+`Hugging Face datasets` · `Hugging Face Hub` · `Gradio` (live preview)
 
 ## Next experiment
 
-Check for future labels crossing split boundaries. Then compare the
-camera model with a power-history-only baseline on the same later days.
-Report severe misses and false warnings together. This compares what the
-camera adds, rather than only comparing two different model versions.
+Build the benchmark from consecutive one-minute histories and exclude
+training or validation labels that use readings from the next split.
+Then compare power-only and camera-plus-power models on the same test
+days. Set each warning cutoff on validation data against the same
+false-alarm target. On the test days, report real drops caught, misses,
+and false warnings without retuning.
 
 ## Author
 
 Built by [**Srinath**](https://github.com/srinath9121) as a BSc Data
-Science final-year project. Model card and full metrics: see
-[docs/RESULTS.md](docs/RESULTS.md).
+Science final-year project. See [the model card and metrics](docs/RESULTS.md).
 
 ## License
 
