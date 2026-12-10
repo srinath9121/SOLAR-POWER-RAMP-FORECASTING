@@ -91,10 +91,12 @@ not enforce physical bounds in kW.
 [SKIPP’D](https://huggingface.co/datasets/solarbench/SKIPPD) pairs Stanford
 sky images with PV measurements. The readings have a one-minute cadence;
 ten minutes is the forecast horizon. The historical notebook used the first
-180,000 labeled rows with an 80/10/10 time split. The legacy evaluation
-counts labels that cross split boundaries. It takes ten preceding rows,
-which can span more than ten minutes if readings are missing. The bundled
-replay checks all ten one-minute timestamps.
+180,000 labeled rows with an 80/10/10 time split. For new runs, the
+benchmark instead splits the first 180,000 **raw** readings before making
+labels. It keeps a forecast only if its ten exact prior readings and its
+exact +10-minute answer all fall in the same split. It never fills a gap
+with an older reading. Duplicate timestamps stop the run rather than
+silently choosing a reading. The historical scores above are unchanged.
 
 ## Repository structure
 
@@ -124,9 +126,12 @@ python -m unittest discover -s tests -v
 ```
 
 To evaluate a local SKIPPD dataset saved with `datasets.save_to_disk()`,
-use `--data-path /path/to/My_SKIPPD_Data` instead of `--case`. This runs
-the legacy chronological split and prints its boundary audit. It does not
-remove labels that cross the boundaries.
+use `--data-path /path/to/My_SKIPPD_Data` instead of `--case`. The report
+shows how many forecasts were kept and why others were skipped in each
+split. Evaluation uses the checkpoint's saved power scaling. New training
+runs save it, as does the published V2 checkpoint; weights-only files
+without scaling are refused. Testing older weights on the new split does
+not change what those weights saw during training.
 
 ## Tech stack
 
@@ -135,12 +140,11 @@ remove labels that cross the boundaries.
 
 ## Next experiment
 
-Build the benchmark from consecutive one-minute histories and exclude
-training or validation labels that use readings from the next split.
-Then compare power-only and camera-plus-power models on the same test
-days. Set each warning cutoff on validation data against the same
-false-alarm target. On the test days, report real drops caught, misses,
-and false warnings without retuning.
+Train a power-only model and a camera-plus-power model with the same
+strict input windows and compare them on the same test days. Set each
+warning cutoff on validation data against the same false-alarm target.
+On the test days, report real drops caught, misses, and false warnings
+without retuning. This comparison has not been run yet.
 
 ## Author
 

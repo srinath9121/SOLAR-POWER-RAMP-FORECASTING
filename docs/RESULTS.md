@@ -23,11 +23,11 @@ measures how often a severe warning was correct. The V2 result uses
 a 0.30 severe-score override, so the difference cannot be attributed
 to model changes alone.
 
-The original pipeline forms future labels before it splits chronologically.
-A chronological split by input timestamp alone does not guarantee that
-labels do not cross the split boundaries. Full-dataset evaluation now
-reports any such crossings. The original benchmark and checkpoint are
-kept as historical evidence, not as proof of an untouched test score.
+The original pipeline formed future labels before splitting. New
+training and full-dataset evaluation split the raw readings first and
+use only same-split observations at exact minute offsets. Their case
+counts can differ from the historical calculation. No new test score
+has been computed here, and the published checkpoint was not retrained.
 
 ## Post-hoc precision adjustment (operational filter)
 
@@ -53,6 +53,6 @@ the full threshold sweep and plots.
 - **Input:** 64x64 RGB fisheye sky image + ten preceding PV readings
 - **Output:** PV output at t+10 min (regression) and ramp class — No-Ramp / Moderate / Severe (classification)
 - **Dataset:** [SKIPPD](https://huggingface.co/datasets/solarbench/SKIPPD) (Stanford), first 180,000 chronological rows
-- **Split:** historical 80/10/10 chronological split; boundary crossing audit required
+- **Split:** historical 80/10/10 chronological split; split boundaries were not purged
 - **Weights:** [published V2 checkpoint](https://huggingface.co/spaces/srinath44/solar-ramp-unseen1/tree/a25c7d6e1f58ac34be88e7e0ecf031f1d12deff7) on the HuggingFace Hub
 - **Live demo:** [huggingface.co/spaces/srinath44/solar-ramp-unseen1](https://huggingface.co/spaces/srinath44/solar-ramp-unseen1)

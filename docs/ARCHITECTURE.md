@@ -2,10 +2,10 @@
 
 ## Task formulation
 
-Given a fisheye sky image at time `t` plus the **ten preceding PV rows**
-(excluding the reading at `t`), predict the result at `t+10 minutes`.
-The bundled case uses one-minute rows. The original window builder takes
-rows, not elapsed time, so a gap in the full dataset can widen the lookback:
+Given a fisheye sky image at time `t` plus the **ten exact prior
+one-minute PV readings** (excluding the reading at `t`), predict the
+output at `t+10 minutes`. New runs build this history from raw readings,
+even when a reading cannot itself be used as a forecast example:
 
 1. **Regression:** normalized PV output at `t + 10min`
 2. **Classification:** ramp severity class over that horizon —
@@ -87,12 +87,12 @@ loss = MSELoss(reg_out, target)
 - **Optimizer:** Adam, `lr=1e-4` (V1), `lr=1e-4, weight_decay=1e-5` (V2).
 - **LR schedule:** V2 additionally uses `ReduceLROnPlateau` on validation
   loss (`factor=0.5, patience=5`).
-- **Early stopping:** both versions stop training if validation loss
-  doesn't improve by at least `1e-3` for 7 consecutive epochs, and always
-  reload the best checkpoint (by validation loss) before final evaluation.
-- **Split:** chronological 80/10/10 — never shuffled, since this is a time
-  series and shuffling would let the model "see the future" during
-  training.
+- **Early stopping:** save the checkpoint with the best validation loss.
+  V1 and V2 use separate patience settings in `src/config.py`.
+- **Split:** first sort the raw readings by time, then split 80/10/10.
+  The history and future measurement must all come from the same split
+  as the forecast. Scaling is fit on training examples and saved with
+  the checkpoint. The historical notebook used a different split procedure.
 
 ## Warning rule
 

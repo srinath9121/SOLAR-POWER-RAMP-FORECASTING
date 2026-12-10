@@ -55,7 +55,7 @@ def pv_scaling(metadata, train_frame=None):
             "std_future": float(train_frame["pv_future"].std()),
         }
     else:
-        raise ValueError("Replay requires a checkpoint with saved PV scaling.")
+        raise ValueError("Evaluation requires a checkpoint with saved PV scaling.")
     if not all(isfinite(value) for value in scaling.values()):
         raise ValueError("PV scaling must be finite.")
     if scaling["std_pv"] <= 0 or scaling["std_future"] <= 0:

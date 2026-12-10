@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from unittest.mock import Mock
 
 from datasets import Dataset, DatasetDict
@@ -14,7 +15,9 @@ from PIL import Image
 import torch
 
 from src.checkpoint import pv_scaling, scale_frame
-from src.evaluate import boundary_crossings, classify, replay_case, severe_counts
+from src.data.dataset import BENCHMARK_PROTOCOL, benchmark_splits
+from src.evaluate import classify, replay_case, severe_counts
+from src.train import prepare_loaders, save_checkpoint
 from src.metrics import compute_confusion_matrix, full_report
 from src.models.architectures import V1Model
 
@@ -57,16 +60,6 @@ class EvaluationTests(unittest.TestCase):
         self.assertIsNone(severe_counts(compute_confusion_matrix([0], [0]))["severe_precision"])
         self.assertIn("Severe", full_report([0], [0]))
 
-    def test_boundary_audit_counts_the_target_time_not_the_input_time(self):
-        def block(*times):
-            ts = pd.to_datetime(times, utc=True)
-            return pd.DataFrame({"time": ts, "time_plus_10": ts + pd.Timedelta(minutes=10)})
-
-        train = block("2018-01-01 10:00", "2018-01-01 10:19")
-        val = block("2018-01-01 10:20", "2018-01-01 10:39")
-        test = block("2018-01-01 10:40")
-        self.assertEqual(boundary_crossings(train, val, test), {"train_to_val": 1, "val_to_test": 1})
-
     def test_case_uses_measured_history_and_does_not_feed_future_value(self):
         model = Mock(return_value=(torch.tensor([0.5]), torch.tensor([[0.0, 0.0, 2.0]])))
         result = replay_case(model, CASE, SCALING, 0.30, torch.device("cpu"))
@@ -90,21 +83,26 @@ class EvaluationTests(unittest.TestCase):
                 replay_case(model, path, SCALING, 0.30, torch.device("cpu"))
         model.assert_not_called()
 
-    def test_cpu_cli_evaluates_a_small_synthetic_dataset_without_metadata(self):
-        # This checks the full CLI data-prep path, not historical model quality.
+    def test_cpu_cli_uses_strict_windows_and_saved_scaling(self):
+        # This checks the full CLI data-prep path, not model quality.
         image_bytes = io.BytesIO()
         Image.new("RGB", (64, 64)).save(image_bytes, format="JPEG")
         img = {"bytes": image_bytes.getvalue(), "path": None}
-        rows = 220
-        frame = Dataset.from_dict({
-            "time": pd.date_range("2018-01-01", periods=rows, freq="min", tz="UTC"),
-            "pv": [float(i / 50 + 1) for i in range(rows)],
-            "image": [img] * rows,
-        })
+        readings = sample_readings().assign(image=[img] * 300)
+        frame = Dataset.from_dict(readings.to_dict(orient="list"))
         with tempfile.TemporaryDirectory() as directory:
             tmp = Path(directory)
-            DatasetDict({"train": frame.select(range(150)), "test": frame.select(range(150, rows))}).save_to_disk(tmp / "data")
-            torch.save(V1Model().state_dict(), tmp / "v1.pth")
+            DatasetDict({
+                "train": frame.select(range(250)),
+                "test": frame.select(range(250, 300)),
+            }).save_to_disk(tmp / "data")
+            with patch("src.train.load_skippd", return_value=readings):
+                loaders, scaling = prepare_loaders("unused")
+            expected_train = readings.iloc[10:230]
+            self.assertAlmostEqual(scaling["mean_pv"], expected_train["pv"].mean())
+            self.assertAlmostEqual(scaling["mean_future"], readings.iloc[20:240]["pv"].mean())
+            self.assertEqual(len(loaders["test"].dataset), 10)
+            save_checkpoint(V1Model(), scaling, tmp / "v1.pth")
             run = subprocess.run([
                 sys.executable, "-m", "src.evaluate", "--version", "v1", "--device", "cpu",
                 "--data-path", str(tmp / "data"), "--checkpoint", str(tmp / "v1.pth"),
@@ -113,10 +111,69 @@ class EvaluationTests(unittest.TestCase):
                 env={**os.environ, "OMP_NUM_THREADS": "2"})
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             report = json.loads((tmp / "result.json").read_text())
-            self.assertGreater(report["cases"], 0)
-            self.assertEqual(report["pv_scaling_source"], "training_split")
+            self.assertEqual(report["cases"], 10)
+            self.assertEqual(report["mode"], BENCHMARK_PROTOCOL)
+            self.assertEqual(report["checkpoint_data_protocol"], BENCHMARK_PROTOCOL)
+            self.assertEqual(report["pv_scaling_source"], "checkpoint")
             self.assertEqual(report["decision"], "argmax")
-            self.assertEqual(report["boundary_crossing_labels"], {"train_to_val": 10, "val_to_test": 10})
+            self.assertEqual(report["split_audit"]["test"]["rejected"], 20)
+
+
+def sample_readings():
+    return pd.DataFrame({
+        "time": pd.date_range("2018-01-01 00:00:10", periods=300, freq="min", tz="UTC"),
+        "pv": [float(i + 1) for i in range(300)],
+        "image": ["image"] * 300,
+    })
+
+
+class BenchmarkTimingTests(unittest.TestCase):
+    def test_every_window_stays_inside_its_raw_split(self):
+        frame = sample_readings()
+        # Input order does not change the split or the eligible timestamps.
+        splits, audit = benchmark_splits(frame.iloc[::-1])
+        for name, first, stop in (("train", 0, 240), ("val", 240, 270), ("test", 270, 300)):
+            cases = splits[name]
+            self.assertEqual(audit[name]["raw_rows"], stop - first)
+            self.assertEqual(audit[name]["rejected"], 20)
+            self.assertEqual(cases.index.tolist(), frame["time"].iloc[first + 10:stop - 10].tolist())
+            self.assertTrue((cases["target_at"] - cases.index == pd.Timedelta(minutes=10)).all())
+            self.assertLess(cases["target_at"].max(), frame["time"].iloc[stop - 1] + pd.Timedelta(minutes=1))
+            self.assertEqual(cases.iloc[0]["pv_history"].tolist(), frame["pv"].iloc[first:first + 10].tolist())
+        # The training answer at the first validation timestamp must be excluded.
+        self.assertNotIn(frame.loc[230, "time"], splits["train"].index)
+
+    def test_missing_raw_history_minute_is_not_replaced(self):
+        frame = sample_readings()
+        forecast = frame.loc[60, "time"]
+        splits, _ = benchmark_splits(frame.drop(index=55))
+        self.assertNotIn(forecast, splits["train"].index)
+
+    def test_missing_target_is_not_replaced_with_next_row(self):
+        frame = sample_readings()
+        forecast = frame.loc[60, "time"]
+        splits, _ = benchmark_splits(frame.drop(index=70))
+        self.assertNotIn(forecast, splits["train"].index)
+
+    def test_history_can_use_real_reading_without_its_own_future_label(self):
+        frame = sample_readings()
+        forecast = frame.loc[60, "time"]
+        # Minute 56 is observed, but it cannot itself be a forecast: minute 66 is absent.
+        splits, _ = benchmark_splits(frame.drop(index=66))
+        train = splits["train"]
+        self.assertNotIn(frame.loc[56, "time"], train.index)
+        self.assertEqual(train.loc[forecast, "pv_history"].tolist(), frame["pv"].iloc[50:60].tolist())
+        self.assertEqual(train.loc[forecast, "pv_future"], frame.loc[70, "pv"])
+
+    def test_ambiguous_duplicate_timestamps_are_refused(self):
+        frame = sample_readings()
+        with self.assertRaisesRegex(ValueError, "Duplicate observation timestamps"):
+            benchmark_splits(pd.concat([frame, frame.iloc[:1]]))
+
+    def test_raw_limit_is_applied_before_creating_examples(self):
+        with patch("src.data.dataset.config.DATASET_LIMIT", 220):
+            _, audit = benchmark_splits(sample_readings())
+        self.assertEqual([audit[name]["raw_rows"] for name in ("train", "val", "test")], [176, 22, 22])
 
 
 if __name__ == "__main__":
