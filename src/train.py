@@ -5,10 +5,8 @@ Usage:
     python -m src.train --version v2 --epochs 30
     python -m src.train --version v1 --epochs 30 --data-path /path/to/My_SKIPPD_Data
 
-This reproduces the training procedure used for the results reported in
-README.md / docs/RESULTS.md: chronological 80/10/10 split, AMP mixed
-precision, early stopping on validation loss, and (for V2) class-balanced,
-physics-constrained multi-task loss.
+New runs use strict minute windows inside each chronological split.
+The published historical metrics and checkpoints are not reproduced here.
 """
 
 import argparse
@@ -23,14 +21,8 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 from src import config
-from src.data.dataset import (
-    SolarDataset,
-    build_ramp_labels,
-    chronological_split,
-    create_sequences,
-    load_skippd,
-)
-from src.checkpoint import pv_scaling, scale_frame
+from src.data.dataset import BENCHMARK_PROTOCOL, benchmark_dataset, benchmark_splits, load_skippd
+from src.checkpoint import pv_scaling
 from src.models.architectures import V1Model, V2Model, V2Loss
 
 
@@ -44,30 +36,35 @@ def set_seed(seed: int = config.SEED):
 
 
 def prepare_loaders(data_path: str):
-    df = load_skippd(data_path)
-    df = build_ramp_labels(df)
-
-    train_df, val_df, test_df = chronological_split(df)
-    scaling = pv_scaling({}, train_df)
-    train_df, val_df, test_df = (
-        scale_frame(frame, scaling) for frame in (train_df, val_df, test_df)
-    )
-
-    loaders = {}
-    for name, split_df in [("train", train_df), ("val", val_df), ("test", test_df)]:
-        imgs, pv_hist, targets, labels = create_sequences(split_df)
-        dataset = SolarDataset(imgs, pv_hist, targets, labels)
-        loaders[name] = DataLoader(
-            dataset,
+    splits, audit = benchmark_splits(load_skippd(data_path))
+    for name, counts in audit.items():
+        print(f"{name}: {counts['accepted']} usable examples from {counts['raw_rows']} readings")
+        if not counts["accepted"]:
+            raise ValueError(f"No complete within-split minute windows in {name}.")
+    scaling = pv_scaling({}, splits["train"])
+    loaders = {
+        name: DataLoader(
+            benchmark_dataset(examples, scaling),
             batch_size=config.BATCH_SIZE,
             shuffle=(name == "train"),
             num_workers=config.NUM_WORKERS if name == "train" else 0,
             pin_memory=(name == "train"),
         )
-    return loaders
+        for name, examples in splits.items()
+    }
+    return loaders, scaling
 
 
-def train_v1(loaders, device, epochs: int):
+def save_checkpoint(model, scaling, path):
+    torch.save({
+        "model_state_dict": model.state_dict(),
+        "window_size": config.WINDOW,
+        "data_protocol": BENCHMARK_PROTOCOL,
+        **scaling,
+    }, path)
+
+
+def train_v1(loaders, scaling, device, epochs: int):
     model = V1Model().to(device)
     mse_loss, ce_loss = torch.nn.MSELoss(), torch.nn.CrossEntropyLoss()
     optimizer = torch.optim.Adam(model.parameters(), lr=config.V1_LR)
@@ -99,7 +96,7 @@ def train_v1(loaders, device, epochs: int):
 
         if val_loss < best_val_loss - config.EARLY_STOP_MIN_DELTA:
             best_val_loss, epochs_no_improve = val_loss, 0
-            torch.save(model.state_dict(), config.V1_CHECKPOINT)
+            save_checkpoint(model, scaling, config.V1_CHECKPOINT)
             print(f"  checkpoint saved -> {config.V1_CHECKPOINT}")
         else:
             epochs_no_improve += 1
@@ -121,7 +118,7 @@ def evaluate_loss_v1(model, loader, device, mse_loss, ce_loss):
     return total / len(loader)
 
 
-def train_v2(loaders, device, epochs: int):
+def train_v2(loaders, scaling, device, epochs: int):
     train_labels = np.concatenate(
         [labels.numpy() for _, _, _, labels in loaders["train"]]
     )
@@ -164,7 +161,7 @@ def train_v2(loaders, device, epochs: int):
 
         if val_loss < best_val_loss - config.V2_MIN_DELTA:
             best_val_loss, epochs_no_improve = val_loss, 0
-            torch.save(model.state_dict(), config.V2_CHECKPOINT)
+            save_checkpoint(model, scaling, config.V2_CHECKPOINT)
             print(f"  checkpoint saved -> {config.V2_CHECKPOINT}")
         else:
             epochs_no_improve += 1
@@ -197,12 +194,15 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Device: {device}")
 
-    loaders = prepare_loaders(args.data_path)
+    try:
+        loaders, scaling = prepare_loaders(args.data_path)
+    except ValueError as error:
+        parser.error(str(error))
 
     if args.version == "v1":
-        train_v1(loaders, device, args.epochs)
+        train_v1(loaders, scaling, device, args.epochs)
     else:
-        train_v2(loaders, device, args.epochs)
+        train_v2(loaders, scaling, device, args.epochs)
 
 
 if __name__ == "__main__":

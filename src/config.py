@@ -29,10 +29,10 @@ PUBLISHED_V2_CHECKPOINT = os.path.join(CHECKPOINT_DIR, HF_CHECKPOINT_FILENAME)
 # ------------------------------------------------------------------
 # Data / windowing
 # ------------------------------------------------------------------
-WINDOW = 10            # number of preceding PV rows fed to the LSTM
+WINDOW = 10            # exact preceding PV minutes fed to the LSTM
 HORIZON_MINUTES = 10    # forecast horizon (t + 10 minutes)
 IMAGE_SIZE = (64, 64)   # fisheye sky-image resolution fed to the CNN
-DATASET_LIMIT = 180_000  # first N chronological rows used (train/val/test)
+DATASET_LIMIT = 180_000  # first N chronological raw rows for the strict benchmark
 
 # Ramp classification thresholds (drop in PV output over the horizon)
 RAMP_THRESHOLDS = {

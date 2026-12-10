@@ -10,13 +10,12 @@ from PIL import Image
 from torch.utils.data import DataLoader
 
 from src import config
-from src.checkpoint import pv_scaling, read_checkpoint, scale_frame
+from src.checkpoint import pv_scaling, read_checkpoint
 from src.data.dataset import (
     IMAGE_TRANSFORM,
-    SolarDataset,
-    build_ramp_labels,
-    chronological_split,
-    create_sequences,
+    BENCHMARK_PROTOCOL,
+    benchmark_dataset,
+    benchmark_splits,
     load_skippd,
     ramp_3class,
 )
@@ -117,17 +116,6 @@ def replay_case(model, case_path, scaling, threshold, device):
     }
 
 
-def boundary_crossings(train, val, test):
-    """Count labels using a reading at or after the next split starts."""
-    counts = {}
-    for label, earlier, later in (("train_to_val", train, val), ("val_to_test", val, test)):
-        if len(later):
-            counts[label] = int((earlier["time_plus_10"] >= later["time"].iloc[0]).sum())
-        else:
-            counts[label] = None
-    return counts
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", choices=["v1", "v2"], default="v2")
@@ -167,20 +155,22 @@ def main():
         report.update(replay_case(model, args.case, pv_scaling(metadata), threshold, device))
         print(json.dumps(report, indent=2))
     else:
-        frame = build_ramp_labels(load_skippd(args.data_path))
-        train_df, val_df, test_df = chronological_split(frame)
-        crossings = boundary_crossings(train_df, val_df, test_df)
-        scaling = pv_scaling(metadata, train_df)
-        imgs, pv_hist, targets, labels = create_sequences(scale_frame(test_df, scaling))
-        if not labels:
-            parser.error("Too few chronological test rows to make even one history window.")
-        loader = DataLoader(SolarDataset(imgs, pv_hist, targets, labels), batch_size=config.BATCH_SIZE)
+        try:
+            scaling = pv_scaling(metadata)
+            splits, audit = benchmark_splits(load_skippd(args.data_path))
+        except ValueError as error:
+            parser.error(str(error))
+        if splits["test"].empty:
+            parser.error("No complete within-split minute windows in test.")
+        test_data = benchmark_dataset(splits["test"], scaling)
+        loader = DataLoader(test_data, batch_size=config.BATCH_SIZE)
         y_true, y_pred = run_inference(model, loader, device, threshold)
         cm = compute_confusion_matrix(y_true, y_pred)
         report.update({
-            "mode": "historical_chronological_split",
-            "boundary_crossing_labels": crossings,
-            "pv_scaling_source": "checkpoint" if "mean_pv" in metadata else "training_split",
+            "mode": BENCHMARK_PROTOCOL,
+            "checkpoint_data_protocol": metadata.get("data_protocol", "legacy_or_unknown"),
+            "split_audit": audit,
+            "pv_scaling_source": "checkpoint",
             "cases": len(y_true),
             "confusion_matrix": cm.tolist(),
             **severe_counts(cm),
