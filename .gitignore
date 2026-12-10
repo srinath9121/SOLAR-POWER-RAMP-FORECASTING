@@ -11,6 +11,7 @@ env/
 # data & checkpoints (large / regenerable)
 data/raw/
 checkpoints/*.pth
+checkpoints/*.pt
 *.pth
 !checkpoints/.gitkeep
 

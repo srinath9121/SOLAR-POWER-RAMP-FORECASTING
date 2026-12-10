@@ -30,6 +30,7 @@ from src.data.dataset import (
     create_sequences,
     load_skippd,
 )
+from src.checkpoint import pv_scaling, scale_frame
 from src.models.architectures import V1Model, V2Model, V2Loss
 
 
@@ -46,9 +47,11 @@ def prepare_loaders(data_path: str):
     df = load_skippd(data_path)
     df = build_ramp_labels(df)
 
-    # Normalize PV / future PV columns before windowing (mean/std computed on train split only
-    # in the original pipeline — see notebooks/ for the exact fitting procedure).
     train_df, val_df, test_df = chronological_split(df)
+    scaling = pv_scaling({}, train_df)
+    train_df, val_df, test_df = (
+        scale_frame(frame, scaling) for frame in (train_df, val_df, test_df)
+    )
 
     loaders = {}
     for name, split_df in [("train", train_df), ("val", val_df), ("test", test_df)]:
