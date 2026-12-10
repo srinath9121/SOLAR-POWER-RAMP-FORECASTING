@@ -1,0 +1,68 @@
+name: Solar PV CPU checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  cpu-checks:
+    name: Tests and recorded replay
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
+      OMP_NUM_THREADS: "2"
+
+    steps:
+      - name: Check out the proposed changes
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install CPU dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0+cpu torchvision==0.29.2+cpu
+          python -m pip install -r requirements.txt
+          python -m pip check
+
+      - name: Run the tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Replay one recorded forecast
+        run: |
+          python scripts/download_weights.py
+          python -m src.evaluate --device cpu --checkpoint checkpoints/V2_checkpoint.pt \
+            --case cases/skippd-181010.json --output-json "$RUNNER_TEMP/solar-replay.json"
+
+      - name: Check the forecast against the saved result
+        run: |
+          python - "$RUNNER_TEMP/solar-replay.json" <<'PY'
+          import json
+          import math
+          from pathlib import Path
+          import sys
+
+          expected = json.loads(Path("docs/replay-result.json").read_text(encoding="utf-8"))
+          actual = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          if actual.keys() != expected.keys():
+              raise SystemExit("Replay output fields changed.")
+
+          # Allow small CPU differences in model output, not in the recorded inputs or labels.
+          tolerance = {"forecast_kw": 0.001, "severe_score": 0.0001}
+          for key, wanted in expected.items():
+              got = actual[key]
+              same = (
+                  math.isclose(got, wanted, rel_tol=0, abs_tol=tolerance[key])
+                  if key in tolerance else got == wanted
+              )
+              if not same:
+                  raise SystemExit(f"{key}: expected {wanted!r}, got {got!r}")
+          print("Recorded CPU replay matches the saved result.")
+          PY
